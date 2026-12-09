@@ -89,7 +89,7 @@ ClassMethod Hit(m As %DynamicObject, side As %String, s As %DynamicObject) As %B
         do m.injuryEvents.%Push({"type":"injury","side":(side),"playerId":(p.id),"clock":(m.clock),"text":(text),"injury":(injury)})
     } else {
         do ##class(Rugby.Simulation.Engine).Event(m,"injury",side,text,0,m.x,m.y,p.id)
-        if m.%Get(side_"Id")=##class(Rugby.Service.Store).ManagedClub() do ##class(Rugby.Service.Matches).Pause(m,"injury",text_" Partido en pausa: revisa la sustitución y selecciona una velocidad para continuar.",p.id)
+        if m.%Get(side_"Id")=##class(Rugby.Service.Store).ManagedClub() do ##class(Rugby.Service.Matches).Pause(m,"injury",text_$select(m.%Get("viewMode","visualize")="result":" Partido en pausa: revisa la sustitución y continúa hacia el descanso o el final.",1:" Partido en pausa: revisa la sustitución y selecciona una velocidad para continuar."),p.id)
         // Preserve conversions and set pieces; all are already substitution windows.
         if '$listfind($listbuild("restart","scrum","lineout","penalty","conversion"),m.phase) set m.phase="stoppage"
     }

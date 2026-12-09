@@ -10,9 +10,9 @@ ClassMethod Training(d As %DynamicObject) As %DynamicObject
 }
 ClassMethod Rivals(d As %DynamicObject) As %DynamicObject
 {
-    if d.%Get("storageVersion")="1" quit d
+    if d.%Get("storageVersion")="2" quit d
     set clubs=d.%Get("clubs",[])
-    for i=0:1:clubs.%Size()-1 { set r=clubs.%Get(i) for field="results","groups","staffSnapshot" { do r.%Remove(field) } }
+    for i=0:1:clubs.%Size()-1 { set r=clubs.%Get(i) for field="results","groups","staffSnapshot","lineup","moraleResults","financialMovements" { do r.%Remove(field) } }
     set finance=d.%Get("financeExecution",[])
     if $isobject(finance)&&finance.%IsA("%Library.DynamicArray") {
         set compact=[]
@@ -21,7 +21,7 @@ ClassMethod Rivals(d As %DynamicObject) As %DynamicObject
     }
     set played=d.%Get("finishedFixtures",[]),compact=[]
     for i=0:1:played.%Size()-1 { do compact.%Push(##class(Rugby.Service.MatchStatistics).Compact(played.%Get(i),0)) }
-    set d.finishedFixtures=compact,d.storageVersion="1"
+    set d.finishedFixtures=compact,d.storageVersion="2"
     quit d
 }
 ClassMethod TrimGame(game As %String) As %DynamicObject
@@ -30,17 +30,20 @@ ClassMethod TrimGame(game As %String) As %DynamicObject
     try {
         set cid=$select(game="template":"c1",1:##class(%DynamicObject).%FromJSON(^RugbyGames(game)).clubId),%RugbyManagedClub=cid,c=##class(Rugby.Service.Store).Get("Club",cid)
         do ##class(Rugby.Service.AttributeProgress).Compact()
-        for kind="TrainingExecution","RivalExecution" {
-            set id=""
-            for {
-                set id=$order(^RugbyWorld(game,"catalog",kind,id))
-                quit:id=""
-                set o=$classmethod("Rugby.Model."_kind,"%OpenId",game_"|"_id),d=##class(%DynamicObject).%FromJSON(o.Payload)
-                if ((kind="TrainingExecution")&&(d.%Get("storageVersion")="2"))||((kind="RivalExecution")&&(d.%Get("storageVersion")="1")) continue
-                set before=$length(o.Payload),d=$select(kind="TrainingExecution":..Training(d),1:..Rivals(d)),o.Payload=d.%ToJSON(),sc=o.%Save()
-                if $system.Status.IsError(sc) throw ##class(%Exception.StatusException).CreateFromStatus(sc)
-                set result.records=result.records+1,result.before=result.before+before,result.after=result.after+$length(o.Payload)
+        if $get(^RugbyWorld(game,"inlineStorageVersion"))'="2" {
+            for kind="TrainingExecution","RivalExecution" {
+                set id=""
+                for {
+                    set id=$order(^RugbyWorld(game,"catalog",kind,id))
+                    quit:id=""
+                    set o=$classmethod("Rugby.Model."_kind,"%OpenId",game_"|"_id),d=##class(%DynamicObject).%FromJSON(o.Payload)
+                    if ((kind="TrainingExecution")&&(d.%Get("storageVersion")="2"))||((kind="RivalExecution")&&(d.%Get("storageVersion")="2")) continue
+                    set before=$length(o.Payload),d=$select(kind="TrainingExecution":..Training(d),1:..Rivals(d)),o.Payload=d.%ToJSON(),sc=o.%Save()
+                    if $system.Status.IsError(sc) throw ##class(%Exception.StatusException).CreateFromStatus(sc)
+                    set result.records=result.records+1,result.before=result.before+before,result.after=result.after+$length(o.Payload)
+                }
             }
+            set ^RugbyWorld(game,"inlineStorageVersion")="2"
         }
         set ^RugbyWorld(game,"storageLastTrimDay")=c.day
     } catch ex {

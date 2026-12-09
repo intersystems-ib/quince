@@ -23,13 +23,14 @@ ClassMethod Run()
             set p=##class(Rugby.Service.Store).Get("Player",intake.players.%Get(j).playerId)
             do ..Assert(('seen.%IsDefined(p.id))&&(p.clubId=c.id)&&(p.category="academy"),"New players have unique identities and join the correct academy")
             do seen.%Set(p.id,1)
-            do ..Assert(($length(p.name," ")>=3)&&(p.nationalityCode="ES")&&(p.energy=100)&&(p.morale=100),"Recruits have Spanish names with two surnames and start rested and motivated")
-            do ..Assert((p.contractEndDate=##class(Rugby.Service.Seasons).EndDate(year+2))&&(p.contractYears=3)&&(p.payrollStartDay=day+1),"Youth contracts cover three seasons and payroll starts after season closure")
+            set country=##class(Rugby.Service.Leagues).Country(c)
+            do ..Assert(($length(p.name," ")>=$select(country="ES":3,1:2))&&(p.nationalityCode=country)&&(p.energy=100)&&(p.morale=100),"Recruits have names and nationality for their country and start rested and motivated")
+            do ..Assert((p.contractEndDate=##class(Rugby.Service.Seasons).EndDate(year+p.contractYears-1))&&(p.contractYears>=$select(country="FR":1,1:3))&&(p.contractYears<=3)&&(p.payrollStartDay=day+1),"Youth contracts follow national duration rules and payroll starts after season closure")
             do ..Assert(##class(Rugby.Service.MonthlyPayroll).Value(p)<##class(Rugby.Service.Payroll).Monthly(p.seniorWeeklyWage),"Recruits retain the reduced academy salary band")
         }
         if c.id=own.id set managed=intake.count
         set total=total+intake.count
     }
-    do ..Assert((managed>=5)&&(total>=100)&&(total<=120),"Annual arrivals include the managed club and both divisions")
+    do ..Assert((managed>=5)&&(total>=(clubs.%Size()*5))&&(total<=(clubs.%Size()*6)),"Annual arrivals include the managed club and all four divisions")
 }
 }

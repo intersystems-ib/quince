@@ -183,12 +183,16 @@ ClassMethod Strength(club As %String) As %Numeric
 ClassMethod Simulate(f As %DynamicObject)
 {
     if (f.status'="scheduled")||(f.matchId'="") quit
+    set detailed=0
     // Recheck medical availability for the fixture date, including catch-up simulation.
     for cid=f.homeId,f.awayId {
-        set c=##class(Rugby.Service.Store).Get("Club",cid),roster=##class(Rugby.Service.Store).All("Player","clubId",cid)
+        set c=##class(Rugby.Service.Store).Get("Club",cid)
+        if ##class(Rugby.Service.LeagueDetail).Detailed(c,f.day) { set detailed=1 } else { set caughtUp=##class(Rugby.Service.BackgroundLeagues).Train(cid,f.day),c=##class(Rugby.Service.Store).Get("Club",cid) }
+        set roster=##class(Rugby.Service.Store).All("Player","clubId",cid)
         for i=0:1:roster.%Size()-1 { set p=roster.%Get(i) if ##class(Rugby.Service.Injuries).Recover(p,f.day) do ##class(Rugby.Service.Store).Put("Player",p) }
         do ##class(Rugby.Service.Rivals).Lineup(c,f.day)
     }
+    set f.simulationDetail=$select(detailed:"full",1:"background")
     set homePlayers=##class(Rugby.Simulation.Tactics).LineupPlayers(f.homeId),awayPlayers=##class(Rugby.Simulation.Tactics).LineupPlayers(f.awayId),homePlan=##class(Rugby.Simulation.Tactics).Decide(homePlayers,awayPlayers),awayPlan=##class(Rugby.Simulation.Tactics).Decide(awayPlayers,homePlayers)
     set f.homeTactic=homePlan.tactic,f.awayTactic=awayPlan.tactic,f.tacticalAssessments={"home":(homePlan),"away":(awayPlan)}
     // Scoring and tactical reviews share the physical match timeline.
@@ -249,7 +253,7 @@ ClassMethod View(id As %String) As %DynamicObject
 }
 ClassMethod ClubFixtures(club As %String) As %DynamicArray
 {
-    set c=##class(Rugby.Service.Store).Get("Club",club),current="league-"_c.competitionId_"-"_##class(Rugby.Service.Seasons).Year(club),all=##class(Rugby.Service.Store).ParticipantFixtures(club),result=[]
+    set c=##class(Rugby.Service.Store).Get("Club",club),current="league-"_c.competitionId_"-"_##class(Rugby.Service.Seasons).Year(club),all=##class(Rugby.Service.Store).ParticipantFixtures(club,##class(Rugby.Service.Seasons).Year(club)),result=[]
     kill sorted
     for i=0:1:all.%Size()-1 {
         set f=all.%Get(i)

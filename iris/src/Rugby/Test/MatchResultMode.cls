@@ -32,7 +32,20 @@ ClassMethod Run()
     set movements=##class(Rugby.Service.Store).All("FinancialMovement").%ToJSON(),again=##class(Rugby.Service.MatchResultMode).Advance(m.id,{"target":"fulltime"},"result-finish"),again=##class(Rugby.Service.MatchResultMode).Advance(m.id,{"target":"fulltime"},"result-finish-retry")
     do ..Assert((again.sequence=m.sequence)&&(movements=##class(Rugby.Service.Store).All("FinancialMovement").%ToJSON()),"Retries never simulate or settle the final result twice")
     set m=..Create(594,"result",1)
-    do ..Assert((m.awayId="c1")&&(m.status="halftime"),"Result mode supports an away managed team")
+    do ..Assert((m.awayId="c1")&&(m.pauseReason="injury")&&(m.status'="halftime")&&(m.speed=0),"An injury interrupts result mode for the away managed team")
+    set injuryClock=m.clock,injured="",reserve=""
+    for i=0:1:m.awayPlayers.%Size()-1 { set p=m.awayPlayers.%Get(i) if p.playerId=m.pausedPlayerId set injured=p }
+    for i=0:1:m.awayPlayers.%Size()-1 { set p=m.awayPlayers.%Get(i) if (p.status="bench")&&((p.naturalPosition<=8)=(injured.naturalPosition<=8)) set reserve=p }
+    do ..Assert((injured.status="injured")&&(##class(Rugby.Simulation.Discipline).Count(m.awayPlayers)=14),"The injured player stops contributing to the match")
+    set idle=##class(Rugby.Job.Worker).Cycle(m.id,9999),m=##class(Rugby.Service.Store).Get("Match",m.id)
+    do ..Assert(m.clock=injuryClock,"The worker cannot advance an injury pause in result mode")
+    set sub=##class(Rugby.Service.Matches).Command(m.id,{"type":"substitution","outId":(injured.playerId),"inId":(reserve.playerId)},"result-injury-sub")
+    set m=##class(Rugby.Service.MatchResultMode).Advance(m.id,{"target":"halftime"},"injury-resume"),sub=##class(Rugby.Service.Store).Get("MatchCommand",sub.id)
+    do ..Assert((sub.status="applied")&&(m.awaySubs=1),"The injury substitution applies before continuing toward halftime")
+    set same=##class(Rugby.Service.MatchResultMode).Advance(m.id,{"target":"halftime"},"injury-resume")
+    do ..Assert(same.clock=m.clock,"Retrying the result advance does not skip another pause")
+    for attempt=1:1:20 { quit:m.status="halftime"  set m=##class(Rugby.Service.MatchResultMode).Advance(m.id,{"target":"halftime"},"injury-half-"_attempt) }
+    do ..Assert(m.status="halftime","Result mode still stops at halftime after injury pauses")
     set m=..Create(595,"visualize"),blocked=0
     do ..Assert((m.status="first")&&(m.clock=0)&&(m.speed=20),"Visualize retains the original live kickoff")
     try { set ignored=##class(Rugby.Service.MatchResultMode).Advance(m.id,{"target":"halftime"},"visual-no-result") } catch ex { set blocked=ex.Location="MATCH_VIEW_MODE" }
@@ -53,7 +66,12 @@ ClassMethod Equivalent()
     for mode="visualize","result" {
         tstart
         set m=..Create(38476,mode)
-        if mode="result" { set m=##class(Rugby.Service.MatchResultMode).Advance(m.id,{"target":"fulltime"},"equivalent-finish") }
+        if mode="result" {
+            for resume=1:1:30 {
+                quit:m.status="finished"
+                set target=$select((m.status="halftime")||(m.period=2):"fulltime",1:"halftime"),m=##class(Rugby.Service.MatchResultMode).Advance(m.id,{"target":(target)},"equivalent-"_resume)
+            }
+        }
         else {
             for step=1:1:1000 { quit:m.status="finished"  set m.speed=1 do ##class(Rugby.Simulation.Engine).Step(m) }
         }

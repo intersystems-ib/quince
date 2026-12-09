@@ -262,8 +262,10 @@ ClassMethod Process(club As %String, day As %Integer) As %DynamicObject
     set players=##class(Rugby.Service.Store).All("Player","clubId",club),results=[],wages=0
     for i=0:1:players.%Size()-1 {
         set p=players.%Get(i),wages=wages+p.weeklyWage
+        if p.%Get("trainingLastProcessedDay",day-1)>=day continue
         set group=groups.%Get(p.id),eligible=p.available&&(p.energy>=25),daily=..Apply(p,group,day,qualities),daily.morale=##class(Rugby.Service.Morale).Daily(p,day,(daily.focus="recovery")&&('reserved))
         if eligible&&$isobject(group)&&(group.focus'="recovery") set daily.injury=##class(Rugby.Service.Injuries).Training(p,day,..Intensity(group.intensity),qualities.%Get($select(p.category="academy":"academy",1:"fitness"),25))
+        set p.trainingLastProcessedDay=day
         do results.%Push(daily)
         do ##class(Rugby.Service.Store).Put("Player",p)
     }

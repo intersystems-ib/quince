@@ -30,7 +30,7 @@ ClassMethod Announce(day As %Integer) As %DynamicArray
 {
     set year=..Year(),result=[]
     if day<..NoticeDay(year) quit result
-    set players=##class(Rugby.Service.Store).All("Player"),final=..FinalDay(year),seed=##class(Rugby.Service.Rivals).Seed()
+    set players=##class(Rugby.Service.Store).CurrentPlayers(),final=..FinalDay(year),seed=##class(Rugby.Service.Rivals).Seed()
     for i=0:1:players.%Size()-1 {
         set p=players.%Get(i)
         if p.%Get("rosterArchived",0) continue

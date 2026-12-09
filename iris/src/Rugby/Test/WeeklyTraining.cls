@@ -56,7 +56,9 @@ ClassMethod Run()
         do ##class(Rugby.Service.Store).Put("TrainingPlan",recoveryPlan)
         set roster=##class(Rugby.Service.Store).All("Player","clubId",cid)
         for i=0:1:roster.%Size()-1 {
-            set player=roster.%Get(i),player.morale=70,player.moraleLastDay=c.day,player.lastAppearanceDay=c.day,player.energy=40
+            set player=roster.%Get(i)
+            do ##class(Rugby.Service.Morale).Prepare(player,c.day)
+            set player.morale=70,player.moraleLastDay=c.day,player.lastAppearanceDay=c.day,player.energy=40
             do ##class(Rugby.Service.Store).Put("Player",player)
         }
         set recoveryExecution=##class(Rugby.Service.Development).Process(cid,c.day+2),roster=##class(Rugby.Service.Store).All("Player","clubId",cid)

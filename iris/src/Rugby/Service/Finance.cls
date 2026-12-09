@@ -238,6 +238,7 @@ ClassMethod TickAll(day As %Integer) As %DynamicArray
     set clubs=##class(Rugby.Service.Store).All("Club"),result=[]
     for i=0:1:clubs.%Size()-1 {
         set c=clubs.%Get(i)
+        if ('##class(Rugby.Service.LeagueDetail).Detailed(c,day))&&('##class(Rugby.Service.LeagueDetail).FinanceDue(day)) continue
         do ..Tick(c.id)
         set s=..Season(##class(Rugby.Service.Store).Get("Club",c.id)),o=..Office(c.id),agreements=##class(Rugby.Service.Store).All("FinancialAgreement","clubId",c.id),ids=[]
         for j=0:1:agreements.%Size()-1 { do ids.%Push(agreements.%Get(j).id) }

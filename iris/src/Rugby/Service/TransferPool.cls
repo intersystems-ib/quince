@@ -46,7 +46,7 @@ ClassMethod Players(includeClubPlayers As %Boolean = 1) As %DynamicArray
     else { set ids=##class(%DynamicArray).%FromJSON(json) }
     for i=0:1:ids.%Size()-1 { set p=##class(Rugby.Service.Store).Get("Player",ids.%Get(i),0) if $isobject(p)&&..Eligible(p) do items.%Push(p) }
     if includeClubPlayers {
-        set players=##class(Rugby.Service.Store).All("Player")
+        set players=##class(Rugby.Service.Store).All("Player","marketRelevant",1)
         for i=0:1:players.%Size()-1 { set p=players.%Get(i) if ##class(Rugby.Service.PlayerSales).Listed(p)||(..Eligible(p)&&('##class(Rugby.Service.PlayerSales).Generated(p))) do items.%Push(p) }
     }
     quit items
@@ -85,6 +85,7 @@ ClassMethod HumanPreferred(proposal As %DynamicObject, day As %Integer, ranks As
 }
 ClassMethod Compete(clubs As %DynamicArray, day As %Integer) As %DynamicObject
 {
+    if clubs.%Size()=0 quit {"criterion":"highestMonthlySalaryThenLeaguePosition","decisions":[],"rounds":0,"results":{}}
     set ranks=..Rankings(),results={},done={},blocked={},decisions=[],rounds=0,pool=..Refresh(day)
     for round=1:1:..#LIMIT {
         kill ordered

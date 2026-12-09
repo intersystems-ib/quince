@@ -20,11 +20,11 @@ ClassMethod Run()
     set g=##class(Rugby.Service.WeeklyTraining).Group(p,day,context)
     do ..Assert(g.focus="recovery","A newly scheduled match overrides the saved plan")
     set next=##class(Rugby.Service.Rivals).Plan(c,day+7)
-    do ..Assert((next.version>plan.version)&&(next.aiWeekStart=day+7),"The next week renews the plan")
+    do ..Assert(next.version=plan.version,"The same month preserves the training decisions")
     set p.category="academy"
     do ##class(Rugby.Service.Store).Put("Player",p)
     set changed=##class(Rugby.Service.Rivals).Plan(c,day+7)
-    do ..Assert((changed.version>next.version)&&('changed.aiSessions.%IsDefined(p.id)),"Roster changes invalidate the plan and academy stays automatic")
+    do ..Assert(changed.version=next.version,"Roster changes do not force a new monthly training review")
     set p.category="senior"
     do ##class(Rugby.Service.Store).Put("Player",p)
     do ##class(Rugby.Service.Rivals).Lineup(c,day)

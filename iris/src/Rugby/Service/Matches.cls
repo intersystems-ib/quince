@@ -20,6 +20,7 @@ ClassMethod Create(b As %DynamicObject, key As %String) As %DynamicObject
     if '##class(Rugby.Service.Store).Integer(seed,1,2147483646) do ##class(Rugby.Service.Store).Fail(422,"SEED","La semilla debe estar entre 1 y 2147483646.")
     set id="m"_$increment(^RugbyWorld(##class(Rugby.Service.Store).Game(),"ids","Match")),home=##class(Rugby.Service.Store).Get("Club",f.homeId),away=##class(Rugby.Service.Store).Get("Club",f.awayId)
     set rival=$select(home.id=club.id:away,1:home)
+    set caughtUp=##class(Rugby.Service.BackgroundLeagues).Train(rival.id,club.day-1),rival=##class(Rugby.Service.Store).Get("Club",rival.id)
     do ##class(Rugby.Service.Rivals).EnsureLineup(rival,club.day)
     set m={"id":(id),"clubId":(##class(Rugby.Service.Store).ManagedClub()),"fixtureId":(f.id),"homeId":(f.homeId),"awayId":(f.awayId),"homeName":(home.name),"awayName":(away.name),"homeColor":(home.color),"awayColor":(away.color),"lineupId":(lineup.id),"status":"scheduled","period":1,"clock":0,"speed":20,"credit":0,"homeScore":0,"awayScore":0,"possession":"home","x":50,"y":35,"phase":"restart","seed":(seed),"rng":(seed),"engineVersion":(##class(Rugby.Simulation.Engine).#VERSION),"sequence":0,"commandSequence":0,"settled":false,"homeSubs":0,"awaySubs":0,"homePlayers":[],"awayPlayers":[],"homeStats":{},"awayStats":{},"homeTactic":{},"awayTactic":{}}
     do ##class(Rugby.Service.Kits).Apply(m,home,away)

@@ -91,17 +91,18 @@ ClassMethod RosterSignature(players As %DynamicArray, availability As %Boolean =
 }
 ClassMethod Plan(c As %DynamicObject, day As %Integer) As %DynamicObject
 {
-    set old=##class(Rugby.Service.Store).Get("TrainingPlan",c.id),players=##class(Rugby.Service.Store).All("Player","clubId",c.id),signature=..RosterSignature(players),weekStart=day-(##class(Rugby.Service.WeeklyTraining).Weekday(day)-1),seed=..Seed()
-    if (old.%Get("aiWeeklyVersion")="1.0.0")&&(old.%Get("aiWeekStart",day-8)=weekStart)&&(old.%Get("aiRosterSignature")=signature) quit old
+    set old=##class(Rugby.Service.Store).Get("TrainingPlan",c.id),month=$extract(##class(Rugby.Service.Injuries).Date(day),1,7)
+    if (old.%Get("aiMonthlyVersion")="1.0.0")&&(old.%Get("aiManagementMonth")=month) quit old
+    set players=##class(Rugby.Service.Store).All("Player","clubId",c.id),signature=..RosterSignature(players),weekStart=day-(##class(Rugby.Service.WeeklyTraining).Weekday(day)-1),seed=..Seed()
     set sessions={},catalog=##class(Rugby.Service.Development).Catalog()
     for i=0:1:players.%Size()-1 {
         set p=players.%Get(i)
         if p.category'="senior" continue
         set days=[]
-        for offset=0:1:6 { do days.%Push($select(offset<5:..Focus(p,weekStart+offset,seed,catalog),1:"recovery")) }
+        for offset=0:1:6 { do days.%Push($select(offset<5:..Focus(p,##class(Rugby.Service.SeasonCalendar).Day(month_"-01")+offset,seed,catalog),1:"recovery")) }
         do sessions.%Set(p.id,days)
     }
-    set plan={"id":(c.id),"clubId":(c.id),"mode":"weekly","weekly":(##class(Rugby.Service.WeeklyTraining).Defaults()),"groups":[],"rawDailyCost":0,"dailyCost":0,"aiWeeklyVersion":"1.0.0","aiWeekStart":(weekStart),"aiRosterSignature":(signature),"aiSeed":(seed),"aiSessions":(sessions)}
+    set plan={"id":(c.id),"clubId":(c.id),"mode":"weekly","weekly":(##class(Rugby.Service.WeeklyTraining).Defaults()),"groups":[],"rawDailyCost":0,"dailyCost":0,"aiMonthlyVersion":"1.0.0","aiManagementMonth":(month),"aiWeekStart":(weekStart),"aiRosterSignature":(signature),"aiSeed":(seed),"aiSessions":(sessions)}
     do ##class(Rugby.Service.Store).Put("TrainingPlan",plan)
     quit plan
 }
@@ -314,15 +315,20 @@ ClassMethod Day(day As %Integer, deferSave As %Boolean = 0) As %DynamicObject
     if $isobject(old) quit old
     set own=##class(Rugby.Service.Store).ManagedClub(),clubs=##class(Rugby.Service.Store).All("Club"),date=$zdate($zdateh("2026-11-07",3)+day,3),year=##class(Rugby.Service.Seasons).Year(),order={},report=[]
     do ..Market(year),##class(Rugby.Service.Transfers).SeedMarket(year)
-    set free=##class(Rugby.Service.Store).All("Player","clubId","")
-    for i=0:1:free.%Size()-1 { set p=free.%Get(i) if ##class(Rugby.Service.Injuries).Recover(p,day) do ##class(Rugby.Service.Store).Put("Player",p) }
+    set free=##class(Rugby.Service.Store).All("Player","marketRelevant",1)
+    for i=0:1:free.%Size()-1 { set p=free.%Get(i) if (p.clubId="")&&##class(Rugby.Service.Injuries).Recover(p,day) do ##class(Rugby.Service.Store).Put("Player",p) }
     set marketPool=##class(Rugby.Service.TransferPool).Refresh(day)
     // Rotate the market priority deterministically so catalog order gives no permanent advantage.
     for i=0:1:clubs.%Size()-1 {
         set c=clubs.%Get(i)
         if c.id=own continue
-        set need=..InjuryNeed(c,day),priority=..Hash("market-"_c.id,..Hash(day,..Seed()))
-        if need.position>0 set priority=priority-2147483647
+        set detailed=##class(Rugby.Service.LeagueDetail).Detailed(c,day)
+        if ('detailed)&&('##class(Rugby.Service.LeagueDetail).Due(c,day))&&('##class(Rugby.Service.LeagueDetail).FinanceDue(day)) {
+            if 'c.%IsDefined("backgroundTrainingDay") set c.backgroundTrainingDay=c.%Get("aiLastDay",c.day)
+            if c.day<day { set c.day=day,c.date=date do ##class(Rugby.Service.Store).Put("Club",c) }
+            continue
+        }
+        set priority=..Hash("market-"_c.id,..Hash(day,..Seed()))
         set order(priority,c.id)=c
     }
     set priority=""
@@ -336,28 +342,39 @@ ClassMethod Day(day As %Integer, deferSave As %Boolean = 0) As %DynamicObject
             set c=##class(Rugby.Service.Store).Get("Club",cid)
             if c.%Get("aiLastDay",day-1)>=day continue
             set payroll=##class(Rugby.Service.MonthlyPayroll).Tick(cid,c.day),c=##class(Rugby.Service.Store).Get("Club",cid)
+            set detailed=##class(Rugby.Service.LeagueDetail).Detailed(c,day)
+            if c.%IsDefined("backgroundTrainingDay")&&(detailed||##class(Rugby.Service.LeagueDetail).Due(c,day)) set caughtUp=##class(Rugby.Service.BackgroundLeagues).Train(cid,day-1),c=##class(Rugby.Service.Store).Get("Club",cid)
             set c.day=day,c.date=date
             if c.%Get("aiSeason")'=year set c.aiSeason=year,c.aiSignings=0,c.aiPromotions=0,c.aiInjurySignings=0
             do ##class(Rugby.Service.Store).Put("Club",c)
-            set renewals=##class(Rugby.Service.Seasons).RenewRival(c,day)
-            set review=((day-c.aiAdoptedDay)=1)||(((day-c.aiAdoptedDay+(+$extract(cid,2,*)))#28)=0),staff={},recruit={},released=""
-            if review { set released=..Surplus(c,day),staff=..Coach(c,day) }
-            set intake=..Academy(c,day)
+            set review=##class(Rugby.Service.LeagueDetail).Due(c,day),staff={},renewals={},released="",intake={"added":0,"departed":[],"promoted":[]}
+            if review {
+                set renewals=##class(Rugby.Service.Seasons).RenewRival(c,day),released=..Surplus(c,day),staff=..Coach(c,day),intake=..Academy(c,day),plan=..Plan(c,day)
+                set c.aiManagementMonth=$extract(date,1,7)
+            }
             do ##class(Rugby.Service.Store).Put("Club",c)
-            do report.%Push({"clubId":(cid),"day":(day),"medicalOnly":('review),"monthlyPayroll":(payroll),"staff":(staff),"renewals":(renewals),"listedPlayerId":(released),"academyIntake":(intake.added),"academyDepartures":(intake.departed),"academyPromotions":(intake.promoted)})
+            do report.%Push({"clubId":(cid),"day":(day),"managementReview":(review),"medicalOnly":false,"detailMode":($select(detailed:"full",1:"background")),"monthlyPayroll":(payroll),"staff":(staff),"renewals":(renewals),"listedPlayerId":(released),"academyIntake":(intake.added),"academyDepartures":(intake.departed),"academyPromotions":(intake.promoted)})
         }
     }
-    set auction=##class(Rugby.Service.TransferPool).Compete(report,day)
+    set reviews=[]
+    for i=0:1:report.%Size()-1 { if report.%Get(i).managementReview do reviews.%Push(report.%Get(i)) }
+    set auction=##class(Rugby.Service.TransferPool).Compete(reviews,day)
     for i=0:1:report.%Size()-1 {
-        set r=report.%Get(i),c=##class(Rugby.Service.Store).Get("Club",r.clubId),r.recruitment=auction.results.%Get(c.id,{"signed":false}),plan=..Plan(c,day),execution=##class(Rugby.Service.Development).Process(c.id,day),c.aiLastDay=day
+        set r=report.%Get(i),c=##class(Rugby.Service.Store).Get("Club",r.clubId),r.recruitment=auction.results.%Get(c.id,{"signed":false})
+        if r.detailMode="background" {
+            set execution=##class(Rugby.Service.BackgroundLeagues).Train(c.id,day),c=##class(Rugby.Service.Store).Get("Club",c.id)
+        } else {
+            set plan=..Plan(c,day),execution=##class(Rugby.Service.Development).Process(c.id,day)
+            if c.%IsDefined("backgroundTrainingDay") set c.backgroundTrainingDay=day
+        }
+        set c.aiLastDay=day
         do ##class(Rugby.Service.Store).Put("Club",c)
         set r.lineupSelection=..EnsureLineup(c,day)
-        set r.trainingExecutionId=execution.id,r.trainingCost=execution.trainingCost,r.playersTrained=execution.%Get("playersTrained",execution.results.%Size())
+        set r.trainingExecutionId=execution.%Get("id"),r.trainingCost=0,r.playersTrained=execution.%Get("playersTrained",execution.%Get("results",[]).%Size())
     }
     do ##class(Rugby.Service.Competition).Sync(day)
     for i=0:1:report.%Size()-1 {
-        set r=report.%Get(i),c=##class(Rugby.Service.Store).Get("Club",r.clubId),daily=##class(Rugby.Service.Finance).DailyMovements(r.clubId,day)
-        set r.moraleResults=##class(Rugby.Service.Morale).Reports(r.clubId,day),r.financialMovements=daily,r.balanceAfter=c.balance,r.lineup=##class(Rugby.Service.Store).Get("Lineup",r.clubId_"-default")
+        set r=report.%Get(i),r.balanceAfter=##class(Rugby.Service.Store).Get("Club",r.clubId).balance
     }
     set fixtures=##class(Rugby.Service.Store).All("Fixture","day",day),played=[]
     for i=0:1:fixtures.%Size()-1 { set f=fixtures.%Get(i) if (f.day=day)&&(f.status="finished")&&('f.%Get("archived",0)) do played.%Push(##class(Rugby.Service.MatchStatistics).Compact(f,0)) }
@@ -397,6 +414,7 @@ ClassMethod SettleFixture(f As %DynamicObject)
 
     }
     set f.economy=##class(Rugby.Service.Finance).Settle(f)
+    if f.%Get("simulationDetail")="background" { for field="disciplineParticipants","tacticalAssessments","matchInjuries","moraleResults" { do f.%Remove(field) } }
     do f.%Set("aiSettled",1,"boolean")
     do ##class(Rugby.Service.Store).Put("Fixture",f)
 }

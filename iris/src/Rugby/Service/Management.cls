@@ -188,7 +188,7 @@ ClassMethod AdvanceCore(club As %String, b As %DynamicObject, key As %String) As
     if ##class(Rugby.Service.Store).Active(club) do ##class(Rugby.Service.Store).Fail(409,"MATCH_ACTIVE","No puedes avanzar días con un partido en curso.")
     set c=##class(Rugby.Service.Store).Get("Club",club)
     do ##class(Rugby.Service.Store).CheckVersion(c,b)
-    set fixtures=##class(Rugby.Service.Store).ParticipantFixtures(club)
+    set fixtures=##class(Rugby.Service.Store).ParticipantFixtures(club,##class(Rugby.Service.Seasons).Year(club))
     for i=0:1:fixtures.%Size()-1 {
         set f=fixtures.%Get(i)
         if f.%Get("archived",0) continue

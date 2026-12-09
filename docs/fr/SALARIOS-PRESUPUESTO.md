@@ -10,7 +10,13 @@ Salaires et offres mensuels ; les paies sont versées en fin de mois, au prorata
 | Milieu de tableau Honor | 800–2 000 € |
 | Bas de tableau Honor | 450–1 400 € |
 | Élite | 300–1 100 € |
-| Jeunes | 30–100 € |
+| Jeunes en Espagne | 30–100 € |
+| Top 14 | 8 000–45 000 € |
+| Pro D2 | 3 000–15 000 € |
+| Jeunes Top 14 | 600–1 800 € |
+| Jeunes Pro D2 | 350–1 050 € |
+
+Toutes les ligues calculent les références en centimes mensuels, avec la même progression selon le niveau relatif à l’équipe. La France pondère aussi le poste : les références annuelles deviennent douze mensualités, avec une échelle de 36 % en Pro D2 par rapport au Top 14. Les fourchettes sont indicatives : les effectifs réels élargis redistribuent une masse salariale conservée selon le niveau et la participation ; les contrats négociés peuvent en sortir. Le contrat mensuel détermine les paiements et prévisions ; la conversion hebdomadaire reste disponible pour compatibilité.
 
 Les salaires varient selon le niveau et la marge sportive. Le joueur peut recruter du personnel sans plafond salarial ; les clubs automatiques vérifient leur marge. L’entraînement n’ajoute aucun coût quotidien.
 

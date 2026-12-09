@@ -43,6 +43,7 @@ ClassMethod Put(kind As %String, d As %DynamicObject)
 {
     do ..Venue(kind,d)
     set original=d
+    if kind="RivalExecution" set d=##class(Rugby.Service.StorageMaintenance).Rivals(d)
     if kind="TrainingExecution" set d=##class(Rugby.Service.StorageMaintenance).Training(d)
     set previousSalary=""
     if (kind="Player")||(kind="Coach") set previousSalary=..Get(kind,d.id,0)
@@ -64,9 +65,9 @@ ClassMethod Put(kind As %String, d As %DynamicObject)
     set previous={}
     if o.Version>1 { set previousJSON=$get(^RugbyWorld(..Game(),"indexed",kind,d.id),"{}"),previous=##class(%DynamicObject).%FromJSON(previousJSON) }
     set indexed={}
-    for field="clubId","matchId","competitionId","competitionKey","source","playerId","homeId","awayId","day","status" {
+    for field="clubId","matchId","competitionId","competitionKey","source","playerId","homeId","awayId","day","status","marketRelevant","fixtureSeason" {
         if previous.%IsDefined(field) kill ^RugbyWorld(..Game(),"lookup",kind,field,"@"_previous.%Get(field),d.id)
-        if d.%IsDefined(field) { do indexed.%Set(field,d.%Get(field)) set ^RugbyWorld(..Game(),"lookup",kind,field,"@"_d.%Get(field),d.id)=1 }
+        if ..LookupDefined(kind,d,field) { set value=..LookupValue(kind,d,field) do indexed.%Set(field,value) set ^RugbyWorld(..Game(),"lookup",kind,field,"@"_value,d.id)=1 }
     }
     set ^RugbyWorld(..Game(),"indexed",kind,d.id)=indexed.%ToJSON()
     if kind="Fixture" {
@@ -75,6 +76,7 @@ ClassMethod Put(kind As %String, d As %DynamicObject)
         set ^RugbyWorld(..Game(),"fixtureDays",d.day,d.id)=1,^RugbyWorld(..Game(),"fixtureDayOf",d.id)=d.day
         set revision=$increment(^RugbyWorld(..Game(),"resultsRevision"))
         kill ^RugbyWorld(..Game(),"recentResultsCache")
+        if $get(%RugbyCacheDepth)&&((d.homeId=..ManagedClub())||(d.awayId=..ManagedClub())) kill %RugbyCache(..Game(),"leagueDetail")
     }
     if kind="TrainingExecution" { set original.version=d.version do ##class(Rugby.Service.AttributeProgress).Record(original) }
     if (kind="Player")&&$isobject(previousSalary) {
@@ -87,6 +89,18 @@ ClassMethod Flags(d As %DynamicObject)
         if d.%IsDefined(field) do d.%Set(field,+d.%Get(field),"boolean")
     }
 }
+ClassMethod LookupDefined(kind As %String, d As %DynamicObject, field As %String) As %Boolean
+{
+    if field="marketRelevant" quit kind="Player"
+    if field="fixtureSeason" quit kind="Fixture"
+    quit d.%IsDefined(field)
+}
+ClassMethod LookupValue(kind As %String, d As %DynamicObject, field As %String) As %String
+{
+    if field="marketRelevant" quit ('d.%Get("rosterArchived",0))&&('d.%Get("transferMarketRemoved",0))&&('d.%Get("retired",0))&&('d.%Get("retirementAnnounced",0))&&(d.%Get("contractStatus")'="retired")&&((d.clubId="")||d.%Get("transferListed",0))
+    if field="fixtureSeason" quit ##class(Rugby.Service.Competition).Year(d.%Get("date",##class(Rugby.Service.Injuries).Date(d.day)))
+    quit d.%Get(field)
+}
 ClassMethod All(kind As %String, field As %String = "", value As %String = "") As %DynamicArray
 {
     if $get(%RugbyCacheDepth)&&$data(%RugbyCache(..Game(),"all",kind,"@"_field,"@"_value)) {
@@ -94,11 +108,11 @@ ClassMethod All(kind As %String, field As %String = "", value As %String = "") A
         for i=0:1:ids.%Size()-1 { do a.%Push(..Get(kind,ids.%Get(i))) }
         quit a
     }
-    if $listfind($listbuild("clubId","matchId","competitionId","competitionKey","source","playerId","homeId","awayId","day","status"),field) {
+    if $listfind($listbuild("clubId","matchId","competitionId","competitionKey","source","playerId","homeId","awayId","day","status","marketRelevant","fixtureSeason"),field) {
         if '$get(^RugbyWorld(..Game(),"lookupReady",kind,field)) {
             kill ^RugbyWorld(..Game(),"lookup",kind,field)
             set id=""
-            for { set id=$order(^RugbyWorld(..Game(),"catalog",kind,id)) quit:id=""  set item=..Get(kind,id) if item.%IsDefined(field) { set ^RugbyWorld(..Game(),"lookup",kind,field,"@"_item.%Get(field),id)=1 set idx=##class(%DynamicObject).%FromJSON($get(^RugbyWorld(..Game(),"indexed",kind,id),"{}")) do idx.%Set(field,item.%Get(field)) set ^RugbyWorld(..Game(),"indexed",kind,id)=idx.%ToJSON() } }
+            for { set id=$order(^RugbyWorld(..Game(),"catalog",kind,id)) quit:id=""  set item=..Get(kind,id) if ..LookupDefined(kind,item,field) { set indexedValue=..LookupValue(kind,item,field),^RugbyWorld(..Game(),"lookup",kind,field,"@"_indexedValue,id)=1 set idx=##class(%DynamicObject).%FromJSON($get(^RugbyWorld(..Game(),"indexed",kind,id),"{}")) do idx.%Set(field,indexedValue) set ^RugbyWorld(..Game(),"indexed",kind,id)=idx.%ToJSON() } }
             set ^RugbyWorld(..Game(),"lookupReady",kind,field)=1
         }
         set a=[],id=""
@@ -118,13 +132,29 @@ ClassMethod RememberAll(kind As %String, field As %String, value As %String, a A
     for i=0:1:a.%Size()-1 { do ids.%Push(a.%Get(i).id) }
     set %RugbyCache(..Game(),"all",kind,"@"_field,"@"_value)=ids.%ToJSON()
 }
-ClassMethod ParticipantFixtures(club As %String) As %DynamicArray
+ClassMethod ParticipantFixtures(club As %String, year As %String = "") As %DynamicArray
 {
     set result=[],seen={}
+    if (year'="")&&('$get(^RugbyWorld(..Game(),"lookupReady","Fixture","fixtureSeason"))) set warm=..All("Fixture","fixtureSeason",year)
     for field="homeId","awayId" {
-        set a=..All("Fixture",field,club)
-        for i=0:1:a.%Size()-1 { set f=a.%Get(i) if 'seen.%IsDefined(f.id) { do result.%Push(f),seen.%Set(f.id,1) } }
+        if '$get(^RugbyWorld(..Game(),"lookupReady","Fixture",field)) set warm=..All("Fixture",field,club)
+        set id=""
+        for {
+            set id=$order(^RugbyWorld(..Game(),"lookup","Fixture",field,"@"_club,id))
+            quit:id=""
+            if seen.%IsDefined(id) continue
+            if (year'="")&&('$data(^RugbyWorld(..Game(),"lookup","Fixture","fixtureSeason","@"_year,id))) continue
+            do result.%Push(..Get("Fixture",id)),seen.%Set(id,1)
+        }
     }
+    quit result
+}
+ClassMethod CurrentPlayers() As %DynamicArray
+{
+    set result=[],clubs=..All("Club")
+    for i=0:1:clubs.%Size()-1 { set players=..All("Player","clubId",clubs.%Get(i).id) for j=0:1:players.%Size()-1 { do result.%Push(players.%Get(j)) } }
+    set free=..All("Player","marketRelevant",1)
+    for i=0:1:free.%Size()-1 { set p=free.%Get(i) if p.clubId="" do result.%Push(p) }
     quit result
 }
 ClassMethod EnsureFixtureDays()

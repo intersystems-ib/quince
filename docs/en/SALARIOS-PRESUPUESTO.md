@@ -10,7 +10,13 @@ Salaries and offers are monthly. Payroll is paid at month end and prorated by da
 | Mid-table Honor | €800–2,000 |
 | Lower Honor | €450–1,400 |
 | Elite | €300–1,100 |
-| Academy | €30–100 |
+| Spanish academy | €30–100 |
+| Top 14 | €8,000–45,000 |
+| Pro D2 | €3,000–15,000 |
+| Top 14 academy | €600–1,800 |
+| Pro D2 academy | €350–1,050 |
+
+All leagues calculate reference pay in monthly cents, using the same progression based on quality relative to the team. France also weights position: annual benchmarks become twelve monthly payments, with Pro D2 using 36% of the Top 14 scale. Bands are guidelines: expanded real squads redistribute a preserved payroll according to quality and participation; negotiated contracts may fall outside them. Monthly contracts determine payments and forecasts; weekly conversion remains for compatibility.
 
 Wages vary with quality and sporting headroom. Human managers can hire staff without a wage cap; AI clubs check affordability. Training adds no daily charge.
 

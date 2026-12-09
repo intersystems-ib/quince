@@ -42,7 +42,7 @@ ClassMethod Rest(from As %Integer, target As %Integer) As %DynamicObject
 {
     set clubs=##class(Rugby.Service.Store).All("Club"),report={"from":(##class(Rugby.Service.Injuries).Date(from+1)),"through":(##class(Rugby.Service.Injuries).Date(target-1)),"skippedDays":(target-from-1),"monthlyPayroll":[],"cancelledFixtures":[]}
     for i=0:1:clubs.%Size()-1 {
-        set c=clubs.%Get(i),paid=##class(Rugby.Service.MonthlyPayroll).Tick(c.id,target-1),c=##class(Rugby.Service.Store).Get("Club",c.id),c.day=target-1,c.date=##class(Rugby.Service.Injuries).Date(c.day),c.aiLastDay=target-1
+        set c=clubs.%Get(i),paid=##class(Rugby.Service.MonthlyPayroll).Tick(c.id,target-1),c=##class(Rugby.Service.Store).Get("Club",c.id),c.day=target-1,c.date=##class(Rugby.Service.Injuries).Date(c.day),c.aiLastDay=target-1,c.backgroundTrainingDay=target-1
         do ##class(Rugby.Service.Store).Put("Club",c),report.monthlyPayroll.%Push({"clubId":(c.id),"payments":(paid)})
         set players=##class(Rugby.Service.Store).All("Player","clubId",c.id)
         for j=0:1:players.%Size()-1 {

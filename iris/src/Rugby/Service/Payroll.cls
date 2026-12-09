@@ -42,7 +42,7 @@ ClassMethod Weight(p As %DynamicObject) As %Numeric
     quit avg*avg
 }
 ClassMethod Monthly(weekly As %Numeric) As %Integer { quit +$justify(weekly*52/12,0,0) }
-ClassMethod Band(c As %DynamicObject, category As %String = "senior") As %DynamicObject
+ClassMethod Band(c As %DynamicObject, category As %String = "senior", position As %Integer = 0) As %DynamicObject
 {
     set rank=c.%Get("qualityReferenceRank",5),tier="elite",low=30000,high=110000
     if category="academy" { set tier="academy",low=3000,high=10000 }
@@ -52,23 +52,31 @@ ClassMethod Band(c As %DynamicObject, category As %String = "senior") As %Dynami
         else { set tier="honor-low",low=45000,high=140000 }
     }
     if ##class(Rugby.Service.Leagues).French(c.competitionId) {
-        if category="academy" { set low=60000,high=180000 }
-        else { set tier=c.competition,low=$select(c.competitionId=1401:800000,1:300000),high=$select(c.competitionId=1401:4500000,1:1400000) }
+        if category="academy" { set low=$select(c.competitionId=1401:60000,1:35000),high=$select(c.competitionId=1401:180000,1:105000) }
+        else {
+            set tier=$select(c.competitionId=1401:"top14",1:"prod2"),low=$select(c.competitionId=1401:800000,1:300000),high=$select(c.competitionId=1401:4500000,1:1500000)
+            if (position>=1)&&(position<=15) {
+                set reference=##class(Rugby.Seed.France).Wage(position)/12*$select(c.competitionId=1401:1,1:.36),low=+$justify(reference*.6,0,0),high=+$justify(reference*1.4,0,0)
+            }
+        }
     }
     // Whole-euro weekly wages stay inside the monthly band after conversion.
     quit {"tier":(tier),"monthlyMin":(low),"monthlyMax":(high),"weeklyMin":(((low*12+5199)\5200)*100),"weeklyMax":(((high*12)\5200)*100)}
 }
+ClassMethod ReferenceMonthly(p As %DynamicObject, club As %String, category As %String = "senior") As %Integer
+{
+    set c=##class(Rugby.Service.Store).Get("Club",club),band=..Band(c,category,p.position),avg=c.%Get($select(category="academy":"qualityAcademyTarget",1:"qualitySeniorTarget"),60),score=##class(Rugby.Simulation.Engine).Clamp((##class(Rugby.Service.Development).Average(p)-avg+10)/20,0,1)
+    quit +$justify(band.monthlyMin+((band.monthlyMax-band.monthlyMin)*score),0,0)
+}
 ClassMethod Reference(p As %DynamicObject, club As %String, category As %String = "senior") As %Integer
 {
-    set c=##class(Rugby.Service.Store).Get("Club",club),band=..Band(c,category),avg=c.%Get($select(category="academy":"qualityAcademyTarget",1:"qualitySeniorTarget"),60),score=##class(Rugby.Simulation.Engine).Clamp((##class(Rugby.Service.Development).Average(p)-avg+10)/20,0,1)
-    if ##class(Rugby.Service.Leagues).French(c.competitionId)&&(category="senior") quit ##class(Rugby.Service.MonthlyPayroll).Weekly(##class(Rugby.Seed.France).Wage(p.position)/12*$select(c.competitionId=1401:1,1:.36)*(.6+(.8*score)))
-    quit (band.weeklyMin+((band.weeklyMax-band.weeklyMin)*(score**1.35)))\100*100
+    quit ##class(Rugby.Service.MonthlyPayroll).Weekly(..ReferenceMonthly(p,club,category))
 }
 ClassMethod Used(club As %String, excluding As %String = "") As %Integer
 {
-    set all=##class(Rugby.Service.Store).All("Player","clubId",club),total=0
-    for i=0:1:all.%Size()-1 { set p=all.%Get(i) if p.id'=excluding set total=total+p.weeklyWage }
-    quit total
+    set all=##class(Rugby.Service.Store).All("Player","clubId",club),total=0,monthly=##class(Rugby.Service.MonthlyPayroll).Active()
+    for i=0:1:all.%Size()-1 { set p=all.%Get(i) if p.id'=excluding set total=total+$select(monthly:##class(Rugby.Service.MonthlyPayroll).Value(p),1:p.weeklyWage) }
+    quit $select(monthly:##class(Rugby.Service.MonthlyPayroll).Weekly(total),1:total)
 }
 ClassMethod CanPay(club As %String, pid As %String, wage As %Integer) As %Boolean
 {
@@ -144,7 +152,7 @@ ClassMethod Summary(club As %String, flexible As %Boolean = 1) As %DynamicObject
     for i=0:1:all.%Size()-1 { set p=all.%Get(i) if p.category="academy" { set academy=academy+p.weeklyWage } else { set senior=senior+p.weeklyWage } }
     set b=##class(Rugby.Service.Finance).Budget(##class(Rugby.Service.Store).Get("Club",club)),weekly=senior+academy,coaches=##class(Rugby.Service.Staff).View(club),o=##class(Rugby.Service.Finance).Office(club),plan=##class(Rugby.Service.Store).Get("TrainingPlan",club),annual=weekly*53,reference=b,other=(coaches.weeklyWage+o.director.%Get("weeklyWage",0))*53+(reference*.03)+1650000
     if ##class(Rugby.Service.MonthlyPayroll).Active() {
-        set t=##class(Rugby.Service.MonthlyPayroll).Totals(club),annual=t.players*12,other=((t.staff+t.director)*12)+(reference*.03)+1650000,community=##class(Rugby.Service.ClubRevenue).Costs(club),other=other+community,funding=##class(Rugby.Service.ClubRevenue).Reference(##class(Rugby.Service.Store).Get("Club",club))
+        set t=##class(Rugby.Service.MonthlyPayroll).Totals(club),weekly=##class(Rugby.Service.MonthlyPayroll).Weekly(t.players),annual=t.players*12,other=((t.staff+t.director)*12)+(reference*.03)+1650000,community=##class(Rugby.Service.ClubRevenue).Costs(club),other=other+community,funding=##class(Rugby.Service.ClubRevenue).Reference(##class(Rugby.Service.Store).Get("Club",club))
         set annualStaff=t.staff*12,annualDirector=t.director*12,annualSenior=t.senior*12,annualAcademy=t.academy*12,annualRegistrations=+$justify(reference*.03,0,0),annualTravel=1650000
         if ##class(Rugby.Service.Leagues).French(##class(Rugby.Service.Store).Get("Club",club).competitionId) {
             set projection=##class(Rugby.Service.FrenchFinanceBalance).Wages(##class(Rugby.Service.Store).Get("Club",club),t),annual=projection.players,annualStaff=projection.staff,annualDirector=projection.director,annualRegistrations=projection.registration,annualTravel=projection.travel,other=annualStaff+annualDirector+annualRegistrations+annualTravel+community,annualSenior=$select(t.players>0:+$justify(annual*t.senior/t.players,0,0),1:0),annualAcademy=annual-annualSenior
@@ -162,15 +170,9 @@ ClassMethod Initialize() As %DynamicObject
     for i=0:1:clubs.%Size()-1 {
         set c=clubs.%Get(i)
         if ##class(Rugby.Service.Leagues).French(c.competitionId) continue
-        set all=##class(Rugby.Service.Store).All("Player","clubId",c.id),changes=[],target=(..WeeklyCap(c.id)*.95)\100,minimum=0,preferred=0,entries={},ranges={}
+        set all=##class(Rugby.Service.Store).All("Player","clubId",c.id),changes=[],target=(..WeeklyCap(c.id)*.95)\100,minimum=0,preferred=0,entries={}
         for j=0:1:all.%Size()-1 {
-            set p=all.%Get(j),quality=##class(Rugby.Service.Development).Average(p),r=ranges.%Get(p.category)
-            if '$isobject(r) { set r={"min":(quality),"max":(quality)} do ranges.%Set(p.category,r) }
-            if quality<r.min set r.min=quality
-            if quality>r.max set r.max=quality
-        }
-        for j=0:1:all.%Size()-1 {
-            set p=all.%Get(j),band=..Band(c,p.category),r=ranges.%Get(p.category),score=$select(r.max>r.min:(##class(Rugby.Service.Development).Average(p)-r.min)/(r.max-r.min),1:(.15+(##class(Rugby.Service.Rivals).Hash(p.id,17341)#71)/100)),lo=band.weeklyMin\100,hi=band.weeklyMax\100,desired=lo+(((hi-lo)*(score**1.35))\1)
+            set p=all.%Get(j),band=..Band(c,p.category,p.position),lo=band.weeklyMin\100,hi=band.weeklyMax\100,desired=..Reference(p,c.id,p.category)\100,desired=##class(Rugby.Simulation.Engine).Clamp(desired,lo,hi)
             do entries.%Set(p.id,{"floor":(lo),"increment":(desired-lo)})
             set minimum=minimum+lo,preferred=preferred+desired
         }

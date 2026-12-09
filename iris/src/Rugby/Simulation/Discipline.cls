@@ -27,7 +27,10 @@ ClassMethod Card(m As %DynamicObject, side As %String, pid As %String, color As 
     if color="yellow" {
         set p.yellowCards=p.%Get("yellowCards",0)+1,stats.yellowCards=stats.%Get("yellowCards",0)+1,second=p.yellowCards>=2
         do p.cards.%Push({"color":"yellow","clock":(m.clock)})
-        if 'second set p.status="sinBin",p.sinBinUntil=m.clock+600
+        if 'second {
+            set p.status="sinBin",p.sinBinUntil=m.clock+600
+            if m.%IsDefined("lightBoundaries") do m.lightBoundaries.%Set((p.sinBinUntil+19)\20,1)
+        }
         do ..Event(m,"yellowCard",side,p,"Tarjeta amarilla para "_p.name_$select(second:". Segunda amarilla en el encuentro.",1:". Exclusión temporal de diez minutos de juego."))
     }
     if (color="red")||second {
@@ -91,8 +94,14 @@ ClassMethod Aggregate(f As %DynamicObject, rng As %DynamicObject) As %DynamicObj
         if '$isobject(plan) set plan=##class(Rugby.Simulation.Tactics).Decide(m.%Get(side_"Players"),m.%Get(other_"Players"))
         do plans.%Set(side,plan),m.aiTacticalAssessments.%Set(side,plan)
     }
+    set light=f.%Get("simulationDetail")="background",previousStep=0,steps=0
+    if light {
+        set m.lightBoundaries={}
+        for step=1:1:240 { if (step=1)||(step=120)||(step=121)||(step=230)||(step=240)||((step#40)=20)||((step#60)=30) do m.lightBoundaries.%Set(step,1) }
+    }
     for step=1:1:240 {
-        set m.clock=(step-1)*20
+        if light { if 'm.lightBoundaries.%IsDefined(step) continue }
+        set elapsed=(step-previousStep)*20,m.clock=previousStep*20,previousStep=step,steps=steps+1
         for side="home","away" { set changes=##class(Rugby.Simulation.Substitutions).Plan(m,side) do ##class(Rugby.Simulation.Substitutions).Apply(m,side,changes) }
         set m.clock=step*20,window=(step=1)||(step=121)||(step=230)||((step#40)=20)||((step#60)=30)
         if window set currentPower={},energies={},counts={}
@@ -100,11 +109,11 @@ ClassMethod Aggregate(f As %DynamicObject, rng As %DynamicObject) As %DynamicObj
             set players=m.%Get(side_"Players"),count=0,total=0,energy=0
             for i=0:1:players.%Size()-1 {
                 set p=players.%Get(i)
-                if p.status="field" set p.playedSeconds=p.playedSeconds+20,count=count+1,energy=energy+p.energy,total=total+(abilities(side,i)*(.65+(.35*p.energy/100))*(.9+(.1*p.morale/100)))
+                if p.status="field" set p.playedSeconds=p.playedSeconds+elapsed,count=count+1,energy=energy+p.energy,total=total+(abilities(side,i)*(.65+(.35*p.energy/100))*(.9+(.1*p.morale/100)))
             }
-            do seconds.%Set(side,seconds.%Get(side)+(20*count)),powerSeconds.%Set(side,powerSeconds.%Get(side)+(20*total))
+            do seconds.%Set(side,seconds.%Get(side)+(elapsed*count)),powerSeconds.%Set(side,powerSeconds.%Get(side)+(elapsed*total))
             if window do currentPower.%Set(side,total),energies.%Set(side,energy),counts.%Set(side,count)
-            if ##class(Rugby.Simulation.Engine).Random(m)<.055 do ..Foul(m,side)
+            for interval=1:1:(elapsed\20) { if ##class(Rugby.Simulation.Engine).Random(m)<.055 do ..Foul(m,side) }
         }
         if window {
             for side="home","away" {
@@ -114,8 +123,8 @@ ClassMethod Aggregate(f As %DynamicObject, rng As %DynamicObject) As %DynamicObj
             }
             do ##class(Rugby.Simulation.AggregateScoring).Step(m,step,currentPower)
         }
-        do ##class(Rugby.Simulation.Performance).Fatigue(m,20)
-        do ##class(Rugby.Service.Injuries).MatchTick(m,20)
+        do ##class(Rugby.Simulation.Performance).Fatigue(m,elapsed)
+        do ##class(Rugby.Service.Injuries).MatchTick(m,elapsed)
         for side="home","away" { do ##class(Rugby.Service.Injuries).Replace(m,side) }
         do ..Returns(m)
         if step=120 {
@@ -123,6 +132,7 @@ ClassMethod Aggregate(f As %DynamicObject, rng As %DynamicObject) As %DynamicObj
             for side="home","away" { set team=m.%Get(side_"Players") for i=0:1:team.%Size()-1 { set p=team.%Get(i) if p.status="field" set p.energy=##class(Rugby.Simulation.Engine).Clamp(p.energy+7,0,100) } }
         }
     }
+    set f.simulationSteps=steps
     set f.tacticalAssessments=m.aiTacticalAssessments,f.tacticalVersion=##class(Rugby.Simulation.Tactics).#VERSION
     for side="home","away" {
         do f.%Set(side_"Tactic",m.%Get(side_"Tactic"))

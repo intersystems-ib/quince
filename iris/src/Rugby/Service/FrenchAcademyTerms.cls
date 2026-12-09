@@ -13,7 +13,7 @@ ClassMethod Duration(p As %DynamicObject, day As %Integer) As %Integer
 }
 ClassMethod Arrival(c As %DynamicObject, p As %DynamicObject, year As %Integer)
 {
-    set base=$select(c.competitionId=1401:120000,1:70000),p.monthlyWage=+$justify(base*..Weight(c,p)/100/1000,0,0)*1000,p.weeklyWage=##class(Rugby.Service.MonthlyPayroll).Weekly(p.monthlyWage),p.contractYears=..Duration(p,p.signedDay),p.academyTermsVersion=..#VERSION
+    set p.monthlyWage=##class(Rugby.Service.Payroll).ReferenceMonthly(p,c.id,"academy"),p.weeklyWage=##class(Rugby.Service.MonthlyPayroll).Weekly(p.monthlyWage),p.contractYears=..Duration(p,p.signedDay),p.academyTermsVersion=..#VERSION
     do ##class(Rugby.Service.Seasons).Contract(p,year+p.contractYears-1)
 }
 ClassMethod Club(c As %DynamicObject) As %Integer

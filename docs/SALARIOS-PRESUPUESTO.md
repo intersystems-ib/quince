@@ -10,7 +10,13 @@ Salarios y ofertas mensuales; las nóminas se pagan al cierre de mes, prorratead
 | Honor medio | 800–2.000 € |
 | Honor bajo | 450–1.400 € |
 | Élite | 300–1.100 € |
-| Cantera | 30–100 € |
+| Cantera España | 30–100 € |
+| Top 14 | 8.000–45.000 € |
+| Pro D2 | 3.000–15.000 € |
+| Cantera Top 14 | 600–1.800 € |
+| Cantera Pro D2 | 350–1.050 € |
+
+Todas las ligas calculan las referencias en céntimos mensuales, usando la misma progresión según la calidad relativa al equipo. Francia pondera también el puesto: convierte las referencias anuales a doce mensualidades, con una escala del 36 % en Pro D2 respecto al Top 14. Las bandas son orientativas: las plantillas reales ampliadas redistribuyen su masa salarial según calidad y participación; los contratos negociados pueden quedar fuera de ellas. El contrato mensual es la referencia para pagos y previsiones; la conversión semanal se conserva por compatibilidad.
 
 Los salarios varían por calidad y margen deportivo. El usuario contrata empleados sin límite salarial; los rivales comprueban su capacidad de pago. Entrenar no añade costes diarios.
 

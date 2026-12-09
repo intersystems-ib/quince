@@ -7,5 +7,6 @@ export function injuryEventMessage(match:Match,playerId?:string){
 }
 
 export function injuryPauseMessage(match:Match){
- return `${injuryEventMessage(match,match.pausedPlayerId)} Partido en pausa: revisa la sustitución y selecciona una velocidad para continuar.`;
+ const next = match.viewMode === 'result' ? tr('Revisa los cambios y la táctica antes de continuar.') : tr('Selecciona una velocidad para continuar.');
+ return `${injuryEventMessage(match,match.pausedPlayerId)} ${next}`;
 }
